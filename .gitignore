@@ -1,0 +1,14 @@
+# ── Secrets & local config — NEVER commit ──
+.env
+
+# Local override files
+compose.override.yaml
+docker-compose.override.yml
+
+# cc-connect runtime state (if ever mounted out)
+sessions/
+*.lock
+run/
+
+# OS junk
+.DS_Store

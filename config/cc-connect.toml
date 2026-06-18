@@ -1,0 +1,36 @@
+# cc-connect 配置(可安全提交:不含任何 secret)
+# cc-connect 原生支持 ${ENV} 占位符替换,运行时从环境变量注入真实值。
+# 环境变量由 compose.yaml 经 .env 注入。
+# 平台说明: https://github.com/chenhg5/cc-connect/blob/main/docs/telegram.md
+
+# 显式设 language,避免 cc-connect 启动时尝试写回只读挂载的 config.toml
+# (否则报 "device or resource busy")。
+language = "zh"
+
+[log]
+level = "info"
+
+[[projects]]
+name = "workspace"
+# admin_from: 谁能跑特权命令(/shell /restart /upgrade /dir)。
+# "*" = 所有被 allow_from 放行的用户(个人单用户场景)。
+admin_from = "*"
+
+[projects.agent]
+type = "claudecode"
+
+[projects.agent.options]
+work_dir = "/workspace"
+mode = "default"
+
+[[projects.platforms]]
+type = "telegram"
+
+[projects.platforms.options]
+token = "${TELEGRAM_BOT_TOKEN}"
+# allow_from: 仅这些 Telegram 数字 ID 能用本 bot(安全关键)。
+allow_from = "${TELEGRAM_ALLOW_FROM}"
+
+# 需要代理时:取消下面注释,并在 .env 设 CCD_TELEGRAM_PROXY、
+# 在 compose.yaml 的 environment 加 TELEGRAM_PROXY: ${CCD_TELEGRAM_PROXY:-}。
+# proxy = "${TELEGRAM_PROXY}"

@@ -1,0 +1,64 @@
+# cc-connect + Claude Code 容器编排
+#
+# 安全模型:
+#   - 工作区 :rw — agent 唯一能写的地方(你的代码 + 项目级 skills)
+#   - 配置 :ro 挂到工作区之外 — agent 看不到也改不了
+#   - secret 经 .env → 容器环境变量注入,不落地成可改文件
+#
+# 用法: cp .env.example .env && 填值 && docker compose up -d
+
+services:
+  cc-connect:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cc-connect-docker:local
+    container_name: cc-connect
+    init: true                       # PID 1 用 tini,正确回收 claude 子进程
+    restart: unless-stopped
+
+    # secret / 模型配置经 .env 注入为真实环境变量。
+    # cc-connect 继承它们(用于 config.toml 的 ${ENV} 替换),
+    # claude 子进程也继承(用于模型鉴权)。
+    #
+    # 注意:.env 里用 CCD_ 前缀,避免被宿主机已有的同名变量(如你本机
+    # 跑 Claude Code 时设的 ANTHROPIC_*)穿透覆盖 —— docker compose 的
+    # 变量优先级是 "宿主机 shell env > .env 文件"。容器内仍注入无前缀的
+    # 标准变量名,claude 照常识别。
+    environment:
+      # Telegram(供 config.toml 的 ${...} 占位符替换)
+      TELEGRAM_BOT_TOKEN: ${CCD_TELEGRAM_BOT_TOKEN}
+      TELEGRAM_ALLOW_FROM: ${CCD_TELEGRAM_ALLOW_FROM}
+      # 模型来源(claude 直接读这些环境变量)
+      ANTHROPIC_AUTH_TOKEN: ${CCD_ANTHROPIC_AUTH_TOKEN}
+      ANTHROPIC_BASE_URL: ${CCD_ANTHROPIC_BASE_URL}
+      ANTHROPIC_MODEL: ${CCD_ANTHROPIC_MODEL}
+      ANTHROPIC_DEFAULT_OPUS_MODEL: ${CCD_ANTHROPIC_DEFAULT_OPUS_MODEL:-}
+      ANTHROPIC_DEFAULT_SONNET_MODEL: ${CCD_ANTHROPIC_DEFAULT_SONNET_MODEL:-}
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: ${CCD_ANTHROPIC_DEFAULT_HAIKU_MODEL:-}
+      API_TIMEOUT_MS: "3000000"
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+
+    volumes:
+      # 工作区:唯一可写。项目级 skills 放 ${WORKSPACE_DIR}/.claude/skills/
+      - ${CCD_WORKSPACE_DIR}:/workspace:rw
+      # 配置:单文件只读挂到容器内生效位置(工作区之外,agent 不可见不可改)
+      - ./config/claude-settings.json:/home/claude/.claude/settings.json:ro
+      - ./config/cc-connect.toml:/home/claude/.cc-connect/config.toml:ro
+
+    # 安全加固
+    security_opt:
+      - no-new-privileges:true       # 禁止子进程提权
+    cap_drop:
+      - ALL                          # 砍掉所有 Linux capability
+
+    # 资源限制(防 agent 跑飞)
+    mem_limit: 4g
+    cpus: 2.0
+
+    # 日志滚动
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
